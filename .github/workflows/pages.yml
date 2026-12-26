@@ -16,14 +16,32 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      SOURCE_SHA: ${{ github.event.client_payload.sha }}
     steps:
+      - name: Validate the source dispatch
+        env:
+          EXPECTED_REPO: ${{ vars.SOURCE_REPO }}
+          SOURCE_REPO: ${{ github.event.client_payload.source_repo }}
+          SOURCE_REF: ${{ github.event.client_payload.ref }}
+        run: |
+          [[ -n "$EXPECTED_REPO" && "$SOURCE_REPO" == "$EXPECTED_REPO" ]] || exit 1
+          [[ "$SOURCE_REF" == refs/heads/main && "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+
       - name: Checkout source repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: ${{ vars.SOURCE_REPO }}
-          ref: main
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
           path: site
-          # token: ${{ secrets.SOURCE_REPO_READ_TOKEN }}
+
+      - name: Reject stale or non-main revisions before installing dependencies
+        working-directory: site
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse origin/main)" = "$SOURCE_SHA"
 
       - uses: actions/configure-pages@v5
 
